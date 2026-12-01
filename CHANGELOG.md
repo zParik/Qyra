@@ -8,6 +8,12 @@ each release entry is injected into its GitHub release body on tag.
 _Entries accumulate here. At release time, rename this heading to
 `## [<version>] — <YYYY-MM-DD> · <tagline>`._
 
+## [2.2.2] — 2026-12-01 · Unfrozen
+
+The window keeps drawing on AMD GPUs.
+
+---
+
 ### Fixes
 
 - **The window no longer freezes on AMD GPUs.** On Linux with an AMD card,
