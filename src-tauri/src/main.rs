@@ -23,6 +23,8 @@ fn main() {
             std::env::set_var("__NV_DISABLE_EXPLICIT_SYNC", "1");
         }
         std::env::set_var("LD_PRELOAD", "/usr/lib/libwayland-client.so");
+        // AMD GPUs: WebKitGTK's DRM vblank wait can freeze the window (#87).
+        qyra_lib::utils::display::apply_vblank_workaround();
     }
     qyra_lib::run()
 }
