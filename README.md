@@ -144,7 +144,7 @@ makepkg -si
 
 ### Linux on Wayland
 
-The AppImage ships without its own `libwayland-client.so` and uses the system one, which fixes `EGL_BAD_PARAMETER` crashes on Hyprland and other compositors. On Wayland, Qyra also sets `__NV_DISABLE_EXPLICIT_SYNC=1`, because WebKitGTK's GPU renderer dies with "Error 71 (Protocol error)" on the NVIDIA driver without it. If your machine still crashes, fall back to CPU compositing:
+The AppImage ships without its own `libwayland-client.so` and uses the system one, which fixes `EGL_BAD_PARAMETER` crashes on Hyprland and other compositors. On Wayland, Qyra also sets `__NV_DISABLE_EXPLICIT_SYNC=1`, because WebKitGTK's GPU renderer dies with "Error 71 (Protocol error)" on the NVIDIA driver without it. On AMD GPUs it sets `WEBKIT_FORCE_VBLANK_TIMER=1`, because WebKit's DRM vblank wait can stall and freeze the window; drawing is then capped at 60 fps. Set it to `0` yourself to keep the monitor's full rate. If your machine still crashes, fall back to CPU compositing:
 
 ```bash
 WEBKIT_DISABLE_DMABUF_RENDERER=1 ./Qyra.AppImage

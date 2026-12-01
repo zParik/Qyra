@@ -8,6 +8,21 @@ each release entry is injected into its GitHub release body on tag.
 _Entries accumulate here. At release time, rename this heading to
 `## [<version>] — <YYYY-MM-DD> · <tagline>`._
 
+## [2.2.2] — 2026-12-01 · Unfrozen
+
+The window keeps drawing on AMD GPUs.
+
+---
+
+### Fixes
+
+- **The window no longer freezes on AMD GPUs.** On Linux with an AMD card,
+  WebKitGTK's wait for the display's refresh could stall for good: the
+  picture stopped updating while clicks still reached the controls under it
+  (#87). Where an AMD GPU drives a display, Qyra now uses WebKit's timer
+  instead, which redraws at 60 fps rather than the monitor's full rate. Set
+  `WEBKIT_FORCE_VBLANK_TIMER=0` to opt out.
+
 ## [2.2.1] — 2026-11-11 · Drag to Split
 
 Pull a tab onto the page to open it beside the one you're reading.

@@ -1,4 +1,6 @@
 pub mod annots;
+#[cfg(target_os = "linux")]
+pub mod display;
 pub mod geometry;
 pub mod paths;
 pub mod pdf_text;
