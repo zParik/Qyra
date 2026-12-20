@@ -132,6 +132,44 @@ test.describe("viewer", () => {
     expect(await page.locator(".vside").first().evaluate(selectable)).toBe("none");
     expect(await layer.locator("span").first().evaluate(selectable)).toBe("text");
   });
+
+  test("a fast wheel scroll keeps the text layers that are already there", async ({ page, mockTauri }) => {
+    const pages = Array.from({ length: 12 }, () => ({ w: 612, h: 792 }));
+    const chars = "Hello".split("").map((c, i) => ({ c, x0: 0.1 + i * 0.02, y0: 0.1, x1: 0.12 + i * 0.02, y1: 0.12 }));
+    await mockTauri({
+      get_setting: "1",
+      get_tab_session: [[{ path: "/x/a.pdf", name: "a.pdf" }], 0],
+      doc_open: { pageCount: 12, pages, version: "1" },
+      get_page_count: 12,
+      get_file_size: 1000,
+      get_text_page: [{ chars, x0: 0.1, y0: 0.1, x1: 0.2, y1: 0.12 }],
+      load_comments: "[]",
+      get_form_fields: [],
+      get_page_links: [],
+      get_outline: [],
+      get_tab_ui_state: [1, 1],
+      render_tile: null,
+    });
+    await page.goto("/view");
+    const layer = page.locator(".textLayer").first();
+    await expect(layer).toContainText("Hello");
+    // Rebuilding every text layer after each flick of the wheel cost a 60 ms
+    // frame, and dropped the selection with it.
+    await layer.evaluate((el) => {
+      (window as unknown as { keptLayer: Element }).keptLayer = el;
+    });
+    const box = (await page.locator("[data-viewer-pages]").boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, 300);
+    const scroller = page.locator("[data-viewer-pages]").locator("xpath=..");
+    const stillThere = () => page.evaluate(() => (window as unknown as { keptLayer: Element }).keptLayer.isConnected);
+    for (let i = 0; i < 4; i++) {
+      await page.mouse.wheel(0, 300);
+      expect(await stillThere()).toBe(true);
+    }
+    await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(600);
+    await page.waitForTimeout(400); // past the settle timer
+    expect(await stillThere()).toBe(true);
+  });
 });
 
 test.describe("printing through the webview (Windows)", () => {
