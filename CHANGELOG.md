@@ -8,6 +8,30 @@ each release entry is injected into its GitHub release body on tag.
 _Entries accumulate here. At release time, rename this heading to
 `## [<version>] — <YYYY-MM-DD> · <tagline>`._
 
+## [2.3.0] — 2026-12-20 · Smooth Scroll
+
+Scrolling with the mouse wheel no longer stutters, and printing on Windows
+prints the document.
+
+---
+
+### Performance
+
+- **Wheel scrolling is smooth.** Almost every flick of the mouse wheel used
+  to end in a visible hitch, on small documents too (#90). A fast scroll
+  took the text, link, comment and form layers of every page down and
+  rebuilt them all at once when the scroll stopped. They now stay in place.
+  In a test run of wheel flicks, frames longer than 50 ms went from nine to
+  none, and the worst frame from 94 ms to 39 ms.
+- A text selection now survives a fast scroll.
+
+### Fixes
+
+- **Printing on Windows prints the document.** It used to print a single
+  page showing the Qyra window (#92). The pages are now printed straight
+  from the window, one sheet per page, each fitted to the paper.
+- Ctrl+P works with Caps Lock on.
+
 ## [2.2.2] — 2026-12-01 · Unfrozen
 
 The window keeps drawing on AMD GPUs.
