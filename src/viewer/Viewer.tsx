@@ -353,13 +353,19 @@ export default function Viewer({ tabPath, isActive, hasFocus = isActive, split =
   // fetch on mount — so flinging 0→50 mounts/unmounts ~50 heavy subtrees and queues ~100
   // IPC calls while the software compositor re-rasters the churning DOM every frame.
   // That transient pile was a multi-GB RAM spike (OOM risk on small machines). While a
-  // fling is in progress we render canvas/placeholder ONLY; the overlay layers mount
-  // once scrolling settles. Programmatic jumps (scrollToPage, zoom re-anchor) set
+  // fling is in progress no page gets new overlay layers; they mount once scrolling
+  // settles (see layerPageRef). Programmatic jumps (scrollToPage, zoom re-anchor) set
   // suppressScrollRef and never trip this.
   const [scrollSettled, setScrollSettled] = useState(true);
   const scrollSamplesRef = useRef<{ t: number; y: number }[]>([]);
   // Scroll position at the last settle; page tile windows use it during a fast scroll.
   const settledScrollRef = useRef({ top: 0, left: 0 });
+  // Page the overlay layers are centred on. Like the tile windows it moves only
+  // while scrolling is settled, so a fast scroll keeps the layers that are
+  // mounted and adds none for the pages going past. Taking them down instead
+  // rebuilt every text layer after each flick of the wheel: a 60 ms frame, and
+  // the selection was gone.
+  const layerPageRef = useRef(currentPage);
   const scrollSettleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
     if (scrollSettleTimerRef.current) clearTimeout(scrollSettleTimerRef.current);
@@ -904,6 +910,7 @@ export default function Viewer({ tabPath, isActive, hasFocus = isActive, split =
   // already on screen stay put and no new ones are requested until it settles,
   // so a fast scroll costs only the page previews.
   if (scrollSettled) settledScrollRef.current = { top: centerScrollTop, left: centerScrollLeft };
+  if (scrollSettled) layerPageRef.current = currentPage;
   const pageVisibleCss = (i: number) => {
     const { top: boxTop, left: boxLeft } = pageBox(i);
     const { top, left } = settledScrollRef.current;
@@ -1846,7 +1853,7 @@ export default function Viewer({ tabPath, isActive, hasFocus = isActive, split =
                             stays, but no layer subtree (and no mount-time IPC) runs on them.
                             During a fling these subtrees would churn for every page flying
                             past — the source of the fast-scroll RAM spike. */}
-                        {scrollSettled && Math.abs(page - currentPage) <= MAX_LOADED_RADIUS && <>
+                        {Math.abs(page - layerPageRef.current) <= MAX_LOADED_RADIUS && <>
                         <TextLayer
                           pdfPath={viewerFile.path}
                           pageNum={page}
