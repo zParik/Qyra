@@ -16,25 +16,7 @@ interface PrintState {
 
 export const usePrintJob = create<PrintState>(() => ({ job: null, cancel: null }));
 
-const PAGE_CSS = `
-  @page { margin: 0; size: auto; }
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { width: 100%; height: 100%; overflow: hidden; }
-  .page {
-    width: 100%;
-    height: 100vh;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-    page-break-after: always;
-    page-break-inside: avoid;
-    break-after: page;
-    break-inside: avoid;
-  }
-  .page:last-child { page-break-after: avoid; break-after: avoid; }
-  img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
-`;
+const PRINT_ROOT_ID = "print-root";
 
 /** A print dialog is open or a job is being prepared. */
 let busy = false;
@@ -56,14 +38,22 @@ export async function triggerPrint(path: string): Promise<void> {
   }
 }
 
+/**
+ * Print through the webview's own dialog (Windows). The pages go into the
+ * window's document and the window is printed; styles.css leaves only
+ * #print-root on paper. Calling print() on a hidden frame instead put one page
+ * of the app window on paper under WebView2.
+ */
 async function printInWebview(path: string, name: string): Promise<void> {
   usePrintJob.setState({ job: { name, done: 0, total: 0 } });
   let cancelled = false;
-  const iframe = document.createElement("iframe");
-  iframe.setAttribute("aria-hidden", "true");
-  iframe.style.cssText = "position:fixed;width:0;height:0;border:0;opacity:0";
+  // A dialog that never reported closing leaves its pages behind.
+  document.getElementById(PRINT_ROOT_ID)?.remove();
+  const root = document.createElement("div");
+  root.id = PRINT_ROOT_ID;
+  root.setAttribute("aria-hidden", "true");
   const cleanup = () => {
-    iframe.remove();
+    root.remove();
     usePrintJob.setState({ job: null, cancel: null });
   };
   usePrintJob.setState({
@@ -78,38 +68,33 @@ async function printInWebview(path: string, name: string): Promise<void> {
     if (cancelled) return;
     usePrintJob.setState({ job: { name, done: 0, total } });
 
-    document.body.appendChild(iframe);
-    const doc = iframe.contentDocument ?? iframe.contentWindow?.document;
-    if (!doc) throw new Error("print frame has no document");
-    const pages = Array.from({ length: total }, (_, i) =>
-      `<div class="page"><img src="${printUrl(path, i + 1)}" alt="" /></div>`,
-    ).join("\n");
-    doc.open();
-    doc.write(`<!DOCTYPE html><html><head><style>${PAGE_CSS}</style></head><body>${pages}</body></html>`);
-    doc.close();
-
     let done = 0;
-    await Promise.all(
-      Array.from(doc.querySelectorAll("img")).map(
-        (img) =>
-          new Promise<void>((resolve) => {
-            const finish = () => {
-              done += 1;
-              if (!cancelled) usePrintJob.setState({ job: { name, done, total } });
-              resolve();
-            };
-            if (img.complete) finish();
-            else img.onload = img.onerror = finish;
-          }),
-      ),
-    );
+    const loaded: Promise<void>[] = [];
+    for (let page = 1; page <= total; page++) {
+      const img = document.createElement("img");
+      img.alt = "";
+      loaded.push(
+        new Promise<void>((resolve) => {
+          img.onload = img.onerror = () => {
+            done += 1;
+            if (!cancelled) usePrintJob.setState({ job: { name, done, total } });
+            resolve();
+          };
+        }),
+      );
+      img.src = printUrl(path, page);
+      const sheet = document.createElement("div");
+      sheet.className = "print-page";
+      sheet.appendChild(img);
+      root.appendChild(sheet);
+    }
+    document.body.appendChild(root);
+    await Promise.all(loaded);
     if (cancelled) return;
 
     usePrintJob.setState({ job: null, cancel: null });
-    iframe.contentWindow?.focus();
-    iframe.contentWindow?.print();
-    // The dialog is closed once the main window has focus again.
-    window.addEventListener("focus", () => iframe.remove(), { once: true });
+    window.addEventListener("afterprint", () => root.remove(), { once: true });
+    window.print();
   } catch (e) {
     console.error("print failed", e);
     cleanup();

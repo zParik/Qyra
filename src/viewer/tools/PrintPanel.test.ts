@@ -5,29 +5,23 @@ import { triggerPrint, usePrintJob } from "./PrintPanel";
 describe("triggerPrint", () => {
   beforeEach(() => {
     usePrintJob.setState({ job: null, cancel: null });
-    document.querySelectorAll("iframe").forEach((f) => f.remove());
+    document.getElementById("print-root")?.remove();
   });
 
-  it("prints natively when the backend can, with no webview frame", async () => {
+  it("prints natively when the backend can, leaving the window's document alone", async () => {
     mockCommand("print_pdf", true);
     await triggerPrint("/docs/a.pdf");
-    expect(document.querySelector("iframe")).toBeNull();
+    expect(document.getElementById("print-root")).toBeNull();
     expect(usePrintJob.getState().job).toBeNull();
   });
 
   it("asks the qyra scheme for every page instead of rendering them here", async () => {
     mockCommand("print_pdf", false);
     mockCommand("get_page_count", 3);
-    const print = vi.fn();
-    const append = document.body.appendChild.bind(document.body);
-    vi.spyOn(document.body, "appendChild").mockImplementation((node) => {
-      const out = append(node);
-      if (node instanceof HTMLIFrameElement && node.contentWindow) node.contentWindow.print = print;
-      return out;
-    });
+    const print = vi.spyOn(window, "print").mockImplementation(() => {});
 
     const job = triggerPrint("/docs/a b.pdf");
-    const imgs = () => Array.from(document.querySelector("iframe")?.contentDocument?.querySelectorAll("img") ?? []);
+    const imgs = () => Array.from(document.querySelectorAll("#print-root img"));
     await vi.waitFor(() => expect(imgs()).toHaveLength(3));
     expect(usePrintJob.getState().job).toEqual({ name: "a b.pdf", done: 0, total: 3 });
     imgs()[0].dispatchEvent(new Event("load"));
@@ -40,8 +34,15 @@ describe("triggerPrint", () => {
     expect(srcs).toHaveLength(3);
     expect(srcs[0]).toMatch(/\/print\/1\?path=%2Fdocs%2Fa%20b\.pdf/);
     expect(srcs[2]).toMatch(/\/print\/3\?/);
+    // The window itself is printed, with the pages in its own document: a
+    // hidden frame's print() put the app window on paper under WebView2.
     expect(print).toHaveBeenCalledOnce();
+    expect(document.querySelector("iframe")).toBeNull();
+    expect(document.getElementById("print-root")?.parentElement).toBe(document.body);
     expect(usePrintJob.getState().job).toBeNull();
+    // Closing the dialog takes the pages out again.
+    window.dispatchEvent(new Event("afterprint"));
+    expect(document.getElementById("print-root")).toBeNull();
     vi.restoreAllMocks();
   });
 
@@ -56,6 +57,6 @@ describe("triggerPrint", () => {
     release(1);
     await first;
     expect(usePrintJob.getState().job).toBeNull();
-    expect(document.querySelector("iframe")).toBeNull();
+    expect(document.getElementById("print-root")).toBeNull();
   });
 });

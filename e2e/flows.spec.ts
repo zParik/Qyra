@@ -134,6 +134,59 @@ test.describe("viewer", () => {
   });
 });
 
+test.describe("printing through the webview (Windows)", () => {
+  // 1x1 white PNG, standing in for a rendered page.
+  const PNG = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4//8/AwAI/AL+p5qgoAAAAABJRU5ErkJggg==",
+    "base64",
+  );
+
+  test("Ctrl+P prints the document's pages, not the app window", async ({ page, mockTauri }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "platform", { get: () => "Win32" });
+      const w = window as unknown as { printCalls: number };
+      w.printCalls = 0;
+      window.print = () => { w.printCalls += 1; };
+    });
+    await page.route("http://qyra.localhost/**", (route) => route.fulfill({ contentType: "image/png", body: PNG }));
+    await mockTauri({
+      get_setting: "1",
+      get_tab_session: [[{ path: "/x/a.pdf", name: "a.pdf" }], 0],
+      doc_open: { pageCount: 3, pages: Array.from({ length: 3 }, () => ({ w: 612, h: 792 })), version: "1" },
+      get_page_count: 3,
+      get_file_size: 1000,
+      get_text_page: [],
+      load_comments: "[]",
+      get_form_fields: [],
+      get_page_links: [],
+      get_outline: [],
+      get_tab_ui_state: [1, 1],
+      render_tile: null,
+      print_pdf: false,
+    });
+    await page.goto("/view");
+    await expect(page.locator("[data-viewer-pages]")).toBeVisible();
+
+    await page.keyboard.press("Control+p");
+    // The window's own document is printed, so it has to hold the pages.
+    // A hidden frame's print() put the app window on paper under WebView2.
+    await expect.poll(() => page.evaluate(() => (window as unknown as { printCalls: number }).printCalls)).toBe(1);
+
+    await page.emulateMedia({ media: "print" });
+    await expect(page.locator("#root")).toBeHidden();
+    await expect(page.locator("#print-root img")).toHaveCount(3);
+    for (const img of await page.locator("#print-root img").all()) await expect(img).toBeVisible();
+    const pdf = (await page.pdf()).toString("latin1");
+    expect(pdf.match(/\/Type\s*\/Page\b(?!s)/g)).toHaveLength(3);
+
+    // Closing the dialog takes the pages out of the window again.
+    await page.emulateMedia({ media: "screen" });
+    await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+    await expect(page.locator("#print-root")).toHaveCount(0);
+    await expect(page.locator("#root")).toBeVisible();
+  });
+});
+
 test.describe("form filling", () => {
   const formMocks = {
     get_setting: "1",
