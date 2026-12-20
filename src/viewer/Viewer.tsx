@@ -729,7 +729,7 @@ export default function Viewer({ tabPath, isActive, hasFocus = isActive, split =
       // except Save, Save As and Print: filling a form leaves the caret in a
       // field, and Ctrl+S there used to do nothing at all.
       const inField = target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable;
-      const fileShortcut = (e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "s" || e.key === "S" || e.key === "p");
+      const fileShortcut = (e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "s" || e.key === "S" || e.key === "p" || e.key === "P");
       if (inField && !fileShortcut) return;
 
       if (e.key === "Escape" && readingMode) {
@@ -776,7 +776,9 @@ export default function Viewer({ tabPath, isActive, hasFocus = isActive, split =
         return;
       }
 
-      if (mod && e.key === "p") {
+      // "P" too, which is what Caps Lock sends. Left unhandled, the key goes
+      // to WebView2's own Ctrl+P, which prints the app window.
+      if (mod && (e.key === "p" || e.key === "P")) {
         e.preventDefault();
         if (viewerFile) triggerPrint(viewerFile.path);
         return;
